@@ -30,4 +30,13 @@ Structured for GitHub Issues. Follow the **10-Step Bug-Fix Protocol** for every 
 ---
 
 ## Tracked Bugs
-_No bugs logged yet. Phase 1 initialized._
+
+### [BUG-001] Stale `listing.status` in `PATCH /api/v1/pickups/:id/status` response
+- **Status:** Verified
+- **Severity:** Medium
+- **Layer:** Backend
+- **Module / File:** `apps/backend/src/modules/pickups/pickups.service.js`
+- **Observed Behavior:** `PATCH /api/v1/pickups/:id/status` returned `pickup.listing.status = 'RESERVED'` instead of `'PICKED_UP'` when transitioning a pickup to `PICKED_UP`.
+- **Root Cause:** `tx.pickupAssignment.update(..., { include: pickupInclude })` executed before `tx.foodListing.update(...)` inside the transaction, returning the pre-update listing status.
+- **Fix Applied:** Moved `tx.foodListing.update(...)` ahead of `tx.pickupAssignment.update(..., { include: pickupInclude })` inside `prisma.$transaction()`.
+- **Regression Test:** `apps/backend/tests/pickups-impact.test.js` (`completes end-to-end pickup -> delivery and dynamically updates real Impact Analytics`).

@@ -1,6 +1,6 @@
 # MealRescue — Development Progress Tracker
 
-**Current Checkpoint:** Checkpoint 1 Complete — Awaiting `CONTINUE` for Checkpoint 2 (Phases 4–9)  
+**Current Checkpoint:** Checkpoint 2 Complete — Awaiting `CONTINUE` for Checkpoint 3 (Phases 10–12)  
 **Execution Mode:** `THREE_CHECKPOINT_AUTONOMOUS`
 
 ---
@@ -10,12 +10,12 @@
 - [x] **Phase 1:** Requirement Analysis & PRD
 - [x] **Phase 2:** Monorepo Setup, Tooling, Auto `.env` & Docker DB
 - [x] **Phase 3:** Database Design, Migration & Seed
-- [ ] **Phase 4:** Backend Foundation & Frontend Shell
-- [ ] **Phase 5:** Authentication, Authorization & Auth UI
-- [ ] **Phase 6:** Organization & Volunteer Management
-- [ ] **Phase 7:** Food Listings, Safety & Image Upload
-- [ ] **Phase 8:** Smart Matching Engine & Atomic Requests
-- [ ] **Phase 9:** Pickup, Delivery, Notifications & Dynamic Impact
+- [x] **Phase 4:** Backend Foundation & Frontend Shell
+- [x] **Phase 5:** Authentication, Authorization & Auth UI
+- [x] **Phase 6:** Organization & Volunteer Management
+- [x] **Phase 7:** Food Listings, Safety & Image Upload
+- [x] **Phase 8:** Smart Matching Engine & Atomic Requests
+- [x] **Phase 9:** Pickup, Delivery, Notifications & Dynamic Impact
 - [ ] **Phase 10:** Dashboards, Leaflet Maps, Analytics & API Docs
 - [ ] **Phase 11:** Complete Testing, Playwright E2E, Security Review & CI/CD
 - [ ] **Phase 12:** Production Build, Deployment Prep & Hackathon Demo
@@ -70,3 +70,56 @@
   - `apps/backend/src/shared/prisma.js`
   - `apps/backend/tests/database.test.js`
 - **Tests:** Backend `6/6` passed (`database.test.js` `5/5`, `health.test.js` `1/1`); Frontend `1/1` passed; `npm run lint` passed; `npm run build` passed.
+
+### Phase 4 — Backend Foundation & Frontend Shell
+- **Status:** Completed
+- **Completed Tasks:**
+  - Implemented Zod environment validator (`src/config/env.js`), constants, `ApiError`, `ApiResponse`, `asyncHandler`, `haversine`, safe `logger` (redacting secrets/tokens), `audit.service.js`, and `notification.helper.js`.
+  - Added security middlewares: `helmet`, strict CORS, `express-rate-limit`, modern CSRF protection (`X-Requested-With: MealRescue` + `Origin` validation), Zod `validate`, and centralized `errorHandler`.
+  - Built `/api/v1/health` with live PostgreSQL connectivity check.
+  - Built Frontend Axios client (`withCredentials: true`, CSRF header, auto token-refresh interceptor), reusable UI kit (`Button`, `Card`, `Badge`, `Alert`, `Spinner`, `EmptyState`, `ToastProvider`), and responsive `AppLayout`.
+- **Tests:** Backend `9/9` passed (`database.test.js` `5/5`, `health.test.js` `4/4`); Frontend `1/1` passed; `npm run lint` passed.
+
+### Phase 5 — Authentication, Authorization & Auth UI
+- **Status:** Completed
+- **Completed Tasks:**
+  - Implemented `authenticate` / `optionalAuth`, `authorize(...roles)` RBAC, and `requireOrgMember` ownership middlewares.
+  - Built `/api/v1/auth` (`register`, `login`, `refresh`, `logout`, `me`) using `bcryptjs` (12 rounds), HTTP-only `SameSite=Lax` cookies, strict block on `ADMIN` self-registration, and `AuditLog` entries.
+  - Built `/api/v1/users` (`me`, `volunteer-profile`, `volunteers/available`).
+  - Built Frontend `AuthContext`, `ProtectedRoute`, `LoginPage`, and `RegisterPage` (no Admin role option).
+- **Tests:** Backend `12/12` passed (`auth.test.js` `3/3`, `database.test.js` `5/5`, `health.test.js` `4/4`); Frontend `4/4` passed; `npm run lint` passed.
+
+### Phase 6 — Organization & Volunteer Management
+- **Status:** Completed
+- **Completed Tasks:**
+  - Implemented `storage.service.js` (`local` default + `supabase` adapter) and `geocoding.service.js` (Nominatim with custom `User-Agent`, rate-limit throttle, and test mock).
+  - Configured `multer` MIME & 5MB size limits (`foodImageUpload`, `verificationDocUpload`).
+  - Built `/api/v1/organizations` (create, mine, get, update with `OrganizationMember` ownership, verification doc upload, member management, geocode lookup) and `/api/v1/admin` (org verification approval/rejection with `AuditLog` + notifications, user suspension, audit logs).
+  - Built Frontend `OrganizationSetupCard`, `VolunteerProfileCard`, and `AdminVerificationPanel`.
+- **Tests:** Backend `15/15` passed (`organizations.test.js` `3/3`, `auth.test.js` `3/3`, `database.test.js` `5/5`, `health.test.js` `4/4`); Frontend `4/4` passed; `npm run lint` passed.
+
+### Phase 7 — Food Listings, Safety & Image Upload
+- **Status:** Completed
+- **Completed Tasks:**
+  - Implemented `expirationCron.js` (5-minute `node-cron` skipped in `test` env + lazy `expireOverdueListings()` on reads).
+  - Built `/api/v1/listings` (create with mandatory `donorConfirmedSafety === true`, future deadline, and up to 5 JPEG/PNG/WEBP uploads; search/filter with Haversine distance; donor edit/cancel; `FoodSafetyReport` creation) and admin safety-report resolution endpoints.
+  - Built Frontend `CreateListingForm` and `ListingsPage` with search/filters, NGO request button, and safety report submission.
+- **Tests:** Backend `18/18` passed (`listings.test.js` `3/3`, `organizations.test.js` `3/3`, `auth.test.js` `3/3`, `database.test.js` `5/5`, `health.test.js` `4/4`); Frontend `5/5` passed; `npm run lint` passed.
+
+### Phase 8 — Smart Matching Engine & Atomic Requests
+- **Status:** Completed
+- **Completed Tasks:**
+  - Implemented deterministic `0–100` Smart Matching Engine (`scoreListingNgoMatch` evaluating Haversine distance, NGO `capacityMeals`, deadline feasibility, and `VERIFIED + isAvailable` gate) with transparent `reasons[]`.
+  - Built `/api/v1/matching` (`listings/:listingId/ngos`, `ngos/recommended-listings`) and `/api/v1/requests` (`create`, `list`, `accept`, `reject`, `cancel`).
+  - Enforced atomic double-claim protection inside `prisma.$transaction()` (`updateMany` where `status = 'AVAILABLE' AND pickupDeadline > now`, throwing `409 Conflict` if `count === 0` and auto-rejecting competing `PENDING` requests).
+  - Built Frontend `RequestsPage` with Smart Match recommendations, reasons tags, Accept/Reject/Cancel controls, and Volunteer assignment UI.
+- **Tests:** Backend `22/22` passed (`matching.test.js` `2/2`, `requests.test.js` `2/2` including concurrent `Promise.all` claim test); Frontend `6/6` passed.
+
+### Phase 9 — Pickup, Delivery, Notifications & Dynamic Impact
+- **Status:** Completed
+- **Completed Tasks:**
+  - Built `/api/v1/pickups` (volunteer assignment, list/get scoped by role/org, acknowledge, strict `ASSIGNED -> PICKED_UP -> DELIVERED | FAILED | CANCELLED` transitions synced inside `prisma.$transaction()` with `FoodListing` status + `AuditLog` + notifications).
+  - Built `/api/v1/notifications` (list with `unreadCount`, mark single read, mark all read) and `/api/v1/impact` (`summary` & `my` computed strictly from `DELIVERED` records).
+  - Built Frontend `PickupsPage` (progress stepper + volunteer action controls), `NotificationsPage` + live header badge, `ImpactPage`, `LandingPage`, and role dashboards (`DonorDashboardPage`, `NgoDashboardPage`, `VolunteerDashboardPage`, `AdminDashboardPage`).
+  - Logged and fixed `[BUG-001]` in `docs/BUGS.md` with regression verification.
+- **Tests:** Backend `23/23` passed (8 files); Frontend `7/7` passed (5 files); `npm run lint` passed; `npm run build` passed.

@@ -1,10 +1,25 @@
-import dotenv from 'dotenv';
+import env from './config/env.js';
 import app from './app.js';
+import prisma from './shared/prisma.js';
+import logger from './shared/logger.js';
+import { startExpirationCron } from './shared/expirationCron.js';
 
-dotenv.config();
+const expirationTask = startExpirationCron();
 
-const PORT = Number(process.env.PORT) || 5000;
-
-app.listen(PORT, () => {
-  console.log(`MealRescue backend running on http://localhost:${PORT}`);
+const server = app.listen(env.PORT, () => {
+  logger.info(`MealRescue backend listening on http://localhost:${env.PORT}`, {
+    environment: env.NODE_ENV,
+  });
 });
+
+async function shutdown(signal) {
+  logger.info(`Received ${signal}, shutting down gracefully...`);
+  if (expirationTask) expirationTask.stop();
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
