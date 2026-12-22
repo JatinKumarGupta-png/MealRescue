@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DONOR
+  NGO
+  VOLUNTEER
+  ADMIN
+}
+
+enum OrganizationType {
+  CANTEEN
+  RESTAURANT
+  HOSTEL
+  NGO
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum MemberRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum FoodCategory {
+  COOKED_MEALS
+  PACKAGED
+  BAKERY
+  PRODUCE
+  BEVERAGES
+  OTHER
+}
+
+enum QuantityUnit {
+  KG
+  TRAYS
+  BOXES
+  PORTIONS
+  LITERS
+}
+
+enum FoodListingStatus {
+  AVAILABLE
+  RESERVED
+  PICKED_UP
+  DELIVERED
+  EXPIRED
+  CANCELLED
+}
+
+enum RescueRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum PickupStatus {
+  ASSIGNED
+  PICKED_UP
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum SafetyReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         UserRole
+  isActive     Boolean  @default(true)
+  isSuspended  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships             OrganizationMember[]
+  volunteerProfile        VolunteerProfile?
+  verifiedOrganizations   Organization[]       @relation("VerifiedByAdmin")
+  createdListings         FoodListing[]        @relation("ListingCreator")
+  submittedRequests       RescueRequest[]      @relation("RequestCreator")
+  reviewedRequests        RescueRequest[]      @relation("RequestReviewer")
+  volunteerPickups        PickupAssignment[]   @relation("PickupVolunteer")
+  assignedPickups         PickupAssignment[]   @relation("PickupAssigner")
+  submittedSafetyReports  FoodSafetyReport[]   @relation("SafetyReporter")
+  resolvedSafetyReports   FoodSafetyReport[]   @relation("SafetyResolver")
+  notifications           Notification[]
+  auditLogs               AuditLog[]           @relation("AuditActor")
+
+  @@index([role, isActive])
+}
+
+model Organization {
+  id                 String             @id @default(uuid())
+  name               String
+  type               OrganizationType
+  description        String?
+  address            String
+  city               String
+  latitude           Float
+  longitude          Float
+  contactPhone       String
+  capacityMeals      Int?
+  isAvailable        Boolean            @default(true)
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationDocUrl String?
+  verifiedById       String?
+  verifiedAt         DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  verifiedBy    User?                @relation("VerifiedByAdmin", fields: [verifiedById], references: [id], onDelete: SetNull)
+  members       OrganizationMember[]
+  volunteers    VolunteerProfile[]
+  foodListings  FoodListing[]        @relation("DonorOrganization")
+  rescueRequests RescueRequest[]     @relation("NgoOrganization")
+
+  @@index([type, verificationStatus, isAvailable])
+  @@index([city])
+  @@index([latitude, longitude])
+}
+
+model OrganizationMember {
+  id             String     @id @default(uuid())
+  userId         String
+  organizationId String
+  memberRole     MemberRole @default(OWNER)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model VolunteerProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  organizationId String?
+  vehicleType    String
+  maxCapacityKg  Float    @default(20)
+  isAvailable    Boolean  @default(true)
+  currentLat     Float?
+  currentLng     Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([isAvailable])
+  @@index([organizationId])
+}
+
+model FoodListing {
+  id                   String            @id @default(uuid())
+  donorOrgId           String
+  createdById          String
+  title                String
+  description          String?
+  category             FoodCategory
+  quantity             Float
+  unit                 QuantityUnit
+  estimatedMeals       Int
+  preparedAt           DateTime
+  pickupDeadline       DateTime
+  storageInstructions  String
+  allergenInfo         String?
+  donorConfirmedSafety Boolean           @default(false)
+  pickupAddress        String
+  latitude             Float
+  longitude            Float
+  status               FoodListingStatus @default(AVAILABLE)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  donorOrg          Organization       @relation("DonorOrganization", fields: [donorOrgId], references: [id], onDelete: Cascade)
+  createdBy         User               @relation("ListingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  images            FoodImage[]
+  rescueRequests    RescueRequest[]
+  pickupAssignments PickupAssignment[]
+  safetyReports     FoodSafetyReport[]
+
+  @@index([status, pickupDeadline])
+  @@index([donorOrgId])
+  @@index([category])
+  @@index([latitude, longitude])
+}
+
+model FoodImage {
+  id         String   @id @default(uuid())
+  listingId  String
+  imageUrl   String
+  storageKey String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  listing FoodListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, sortOrder])
+}
+
+model RescueRequest {
+  id            String              @id @default(uuid())
+  listingId     String
+  ngoOrgId      String
+  requestedById String
+  note          String?
+  matchScore    Int?
+  matchReasons  Json?
+  status        RescueRequestStatus @default(PENDING)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  listing          FoodListing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  ngoOrg           Organization      @relation("NgoOrganization", fields: [ngoOrgId], references: [id], onDelete: Cascade)
+  requestedBy      User              @relation("RequestCreator", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy       User?             @relation("RequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  pickupAssignment PickupAssignment?
+
+  @@index([listingId, status])
+  @@index([ngoOrgId, status])
+  @@index([listingId, ngoOrgId, status])
+}
+
+model PickupAssignment {
+  id              String       @id @default(uuid())
+  rescueRequestId String       @unique
+  listingId       String
+  volunteerId     String
+  assignedById    String
+  status          PickupStatus @default(ASSIGNED)
+  acknowledgedAt  DateTime?
+  pickedUpAt      DateTime?
+  deliveredAt     DateTime?
+  failureReason   String?
+  deliveryNotes   String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  rescueRequest RescueRequest @relation(fields: [rescueRequestId], references: [id], onDelete: Cascade)
+  listing       FoodListing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  volunteer     User          @relation("PickupVolunteer", fields: [volunteerId], references: [id], onDelete: Restrict)
+  assignedBy    User          @relation("PickupAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([volunteerId, status])
+  @@index([listingId])
+}
+
+model FoodSafetyReport {
+  id             String             @id @default(uuid())
+  listingId      String
+  reportedById   String
+  reason         String
+  details        String?
+  status         SafetyReportStatus @default(OPEN)
+  resolvedById   String?
+  resolutionNote String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  listing    FoodListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reportedBy User        @relation("SafetyReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+  resolvedBy User?       @relation("SafetyResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([listingId, status])
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  metadata  Json?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([action])
+}
