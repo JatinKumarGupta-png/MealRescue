@@ -3,6 +3,7 @@ import api, { getErrorMessage } from '../lib/api.js';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { Alert, Badge, Button, Card, EmptyState, Spinner } from '../components/ui/index.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
+import { FoodMap } from '../components/maps/FoodMap.jsx';
 
 const STEPS = ['ASSIGNED', 'PICKED_UP', 'DELIVERED'];
 
@@ -167,6 +168,35 @@ export default function PickupsPage() {
                     </p>
                   </div>
                 </div>
+
+                {typeof p.listing?.latitude === 'number' &&
+                  typeof p.rescueRequest?.ngoOrg?.latitude === 'number' && (
+                    <div className="mt-3">
+                      <FoodMap
+                        height="200px"
+                        markers={[
+                          {
+                            id: `${p.id}-pickup`,
+                            latitude: p.listing.latitude,
+                            longitude: p.listing.longitude,
+                            title: `Pickup: ${p.listing?.donorOrg?.name || 'Donor'}`,
+                            subtitle: p.listing.pickupAddress,
+                            color: '#d97706',
+                            badge: 'P',
+                          },
+                          {
+                            id: `${p.id}-drop`,
+                            latitude: p.rescueRequest.ngoOrg.latitude,
+                            longitude: p.rescueRequest.ngoOrg.longitude,
+                            title: `Drop-off: ${p.rescueRequest.ngoOrg.name}`,
+                            subtitle: p.rescueRequest.ngoOrg.address,
+                            color: '#059669',
+                            badge: 'D',
+                          },
+                        ]}
+                      />
+                    </div>
+                  )}
 
                 {p.failureReason && (
                   <Alert type="error" className="mt-3">

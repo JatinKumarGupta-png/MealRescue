@@ -2,6 +2,7 @@ import { useState } from 'react';
 import api, { getErrorMessage } from '../../lib/api.js';
 import { Alert, Badge, Button, Card } from '../../components/ui/index.jsx';
 import { useToast } from '../../components/ui/ToastProvider.jsx';
+import { LocationPickerMap } from '../../components/maps/FoodMap.jsx';
 
 export function OrganizationSetupCard({
   role,
@@ -211,6 +212,14 @@ export function OrganizationSetupCard({
             onChange={(e) => setForm({ ...form, longitude: e.target.value })}
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             required
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <LocationPickerMap
+            latitude={form.latitude}
+            longitude={form.longitude}
+            onChange={(lat, lng) => setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))}
           />
         </div>
 

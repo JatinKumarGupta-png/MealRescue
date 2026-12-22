@@ -58,7 +58,7 @@ export default [
     },
   },
   {
-    files: ['tests/e2e/**/*.js'],
+    files: ['tests/e2e/**/*.js', 'playwright.config.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

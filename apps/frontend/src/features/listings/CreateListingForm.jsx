@@ -2,12 +2,18 @@ import { useState } from 'react';
 import api, { getErrorMessage } from '../../lib/api.js';
 import { Alert, Button, Card } from '../../components/ui/index.jsx';
 import { useToast } from '../../components/ui/ToastProvider.jsx';
+import { LocationPickerMap } from '../../components/maps/FoodMap.jsx';
+
+function toLocalDateTimeInput(date) {
+  const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
 
 export function CreateListingForm({ organization, onCreated }) {
   const { addToast } = useToast();
 
-  const defaultDeadline = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString().slice(0, 16);
-  const defaultPrepared = new Date().toISOString().slice(0, 16);
+  const defaultDeadline = toLocalDateTimeInput(new Date(Date.now() + 4 * 60 * 60 * 1000));
+  const defaultPrepared = toLocalDateTimeInput(new Date());
 
   const [form, setForm] = useState({
     title: '',
@@ -244,6 +250,15 @@ export function CreateListingForm({ organization, onCreated }) {
             onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })}
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             required
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <LocationPickerMap
+            height="200px"
+            latitude={form.latitude}
+            longitude={form.longitude}
+            onChange={(lat, lng) => setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))}
           />
         </div>
 

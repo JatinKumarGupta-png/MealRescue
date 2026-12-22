@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Clock, MapPin, ShieldAlert, Utensils } from 'lucide-react';
+import { Clock, Map as MapIcon, List as ListIcon, MapPin, ShieldAlert, Utensils } from 'lucide-react';
 import api, { getErrorMessage } from '../lib/api.js';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { Alert, Badge, Button, Card, EmptyState, Spinner } from '../components/ui/index.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
+import { FoodMap } from '../components/maps/FoodMap.jsx';
 
 export default function ListingsPage() {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ export default function ListingsPage() {
   const [minMeals, setMinMeals] = useState('');
   const [reportingId, setReportingId] = useState(null);
   const [reportReason, setReportReason] = useState('');
+  const [viewMode, setViewMode] = useState('list');
 
   const fetchListings = useCallback(async () => {
     setLoading(true);
@@ -111,6 +113,28 @@ export default function ListingsPage() {
             aria-label="Minimum meals"
             className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
           />
+          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                viewMode === 'list' ? 'bg-emerald-600 text-white' : 'text-slate-600'
+              }`}
+            >
+              <ListIcon className="h-3.5 w-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                viewMode === 'map' ? 'bg-emerald-600 text-white' : 'text-slate-600'
+              }`}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              Map
+            </button>
+          </div>
         </div>
       </div>
 
@@ -122,6 +146,20 @@ export default function ListingsPage() {
         <EmptyState
           title="No matching food listings right now"
           description="Try clearing your filters or check back shortly for new donor postings."
+        />
+      ) : viewMode === 'map' ? (
+        <FoodMap
+          height="460px"
+          markers={listings.map((item) => ({
+            id: item.id,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            title: item.title,
+            subtitle: `${item.donorOrg?.name || ''} • ${item.pickupAddress}`,
+            meta: `${item.estimatedMeals} meals • Deadline ${new Date(
+              item.pickupDeadline
+            ).toLocaleTimeString()}`,
+          }))}
         />
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
