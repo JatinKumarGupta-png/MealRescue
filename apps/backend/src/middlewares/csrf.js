@@ -16,12 +16,8 @@ export function csrfProtection(req, res, next) {
 
   const origin = req.get('origin');
   if (origin) {
-    const allowedOrigins = new Set([env.CLIENT_URL]);
-    if (env.NODE_ENV !== 'production') {
-      allowedOrigins.add('http://127.0.0.1:5173');
-      allowedOrigins.add('http://localhost:5173');
-    }
-    if (!allowedOrigins.has(origin)) {
+    const normalized = origin.trim().replace(/\/+$/, '');
+    if (!env.ALLOWED_ORIGINS.has(normalized)) {
       return next(new ApiError(403, 'CSRF validation failed: Origin not allowed'));
     }
   }

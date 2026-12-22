@@ -1,58 +1,93 @@
-# MealRescue — Production Deployment Guide
+# MealRescue — Free-Tier Production Deployment Guide
 
-## 1. Architecture Summary
-- **Frontend:** Static SPA built with Vite (`apps/frontend/dist`) served behind Nginx (`apps/frontend/Dockerfile`), proxying `/api/*` and `/uploads/*` to the backend over the same origin so HTTP-only `SameSite=Lax` cookies work cleanly.
-- **Backend:** Express.js ESM server (`apps/backend/Dockerfile`) running `prisma migrate deploy` on boot and `node src/server.js`.
-- **Database:** Managed PostgreSQL 16 (Neon, Supabase Postgres, Render Postgres, or RDS).
-
----
-
-## 2. Production Environment Variables
-
-### Backend (`apps/backend`)
-```env
-NODE_ENV=production
-PORT=5000
-CLIENT_URL=https://your-mealrescue-domain.com
-DATABASE_URL=postgresql://user:password@managed-host:5432/mealrescue?sslmode=require
-JWT_ACCESS_SECRET=<64-hex-random-secret>
-JWT_REFRESH_SECRET=<64-hex-random-secret>
-STORAGE_PROVIDER=supabase
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-SUPABASE_BUCKET=food-images
-NOMINATIM_USER_AGENT=MealRescue/1.0 (ops@your-domain.com)
-```
-
-### Frontend (`apps/frontend`)
-```env
-VITE_API_BASE_URL=/api/v1
-```
-
-> **Security Reminder:** Never expose `JWT_*`, `DATABASE_URL`, or `SUPABASE_SERVICE_ROLE_KEY` in `VITE_*` variables. Set `NODE_ENV=production` so auth cookies automatically enforce `secure: true`.
+Deploy MealRescue completely free using:
+- **Database:** Neon PostgreSQL (Free Tier)
+- **Backend API:** Render Web Service (Free Tier)
+- **Frontend SPA:** Vercel (Free Tier)
+- **Media Storage (Optional):** Supabase Storage (Free Tier — recommended for persistent food images & NGO docs)
 
 ---
 
-## 3. Managed PostgreSQL & Supabase Storage Upgrade
-1. Provision a PostgreSQL 16 database and copy its TLS connection string into `DATABASE_URL`.
-2. Run migrations and initial seed (only once):
-   ```bash
-   npx prisma migrate deploy --schema=apps/backend/prisma/schema.prisma
-   node apps/backend/prisma/seed.js
-   ```
-   *(Change default demo passwords immediately or seed a dedicated production admin account via `SEED_DEMO_PASSWORD`.)*
-3. For persistent cloud media storage beyond ephemeral container disks, create public/private buckets in Supabase Storage and switch `STORAGE_PROVIDER=supabase`.
+## 1. Step 1 — Neon PostgreSQL (Database)
+1. Create a free account at https://neon.tech and create a project (`mealrescue`).
+2. Copy the **Pooled** or **Direct** PostgreSQL connection string (`postgresql://...?sslmode=require`).
+3. Keep it handy for Render's `DATABASE_URL` variable.
 
 ---
 
-## 4. Production Build Verification Commands
-```bash
-npm run lint
-npm run build
-```
-- Frontend production bundle outputs to `apps/frontend/dist/`.
-- Backend Docker image builds cleanly from repo root:
+## 2. Step 2 — Render Web Service (Backend)
+MealRescue is an **npm workspaces monorepo**, so configure Render from the **repository root** (`.`):
+
+- **Service Type:** Web Service
+- **Branch:** `main`
+- **Root Directory:** *(leave blank / `.`)*
+- **Runtime:** `Node`
+- **Build Command:**
   ```bash
-  docker build -f apps/backend/Dockerfile -t mealrescue-backend .
-  docker build -f apps/frontend/Dockerfile -t mealrescue-frontend .
+  npm install && npm run prisma:generate
   ```
+- **Start Command:**
+  ```bash
+  npm run start:prod --workspace=apps/backend
+  ```
+  *(Runs `npx prisma migrate deploy && node src/server.js` automatically on startup.)*
+- **Health Check Path:** `/api/v1/health`
+
+### Required Render Environment Variables
+Generate two unique 64-character hex secrets locally (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`):
+
+| Variable | Value |
+| :--- | :--- |
+| `NODE_ENV` | `production` |
+| `PORT` | `5000` (or Render's injected `PORT`) |
+| `DATABASE_URL` | `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require` |
+| `CLIENT_URL` | `https://your-app.vercel.app` *(comma-separated URLs supported; trailing slashes stripped automatically)* |
+| `JWT_ACCESS_SECRET` | `<generated_64_hex_secret>` |
+| `JWT_REFRESH_SECRET` | `<generated_64_hex_secret>` |
+| `STORAGE_PROVIDER` | `local` *(or `supabase` when Supabase Storage is configured below)* |
+| `SUPABASE_URL` | `https://your-project.supabase.co` *(required if `STORAGE_PROVIDER=supabase`)* |
+| `SUPABASE_SERVICE_ROLE_KEY` | `<your-supabase-service-role-key>` *(required if `STORAGE_PROVIDER=supabase`)* |
+| `SUPABASE_BUCKET` | `food-images` |
+| `NOMINATIM_USER_AGENT` | `MealRescue/1.0 (ops@your-domain.com)` |
+
+### One-Time Demo Seed (Optional)
+Once your Render backend deploys and migrations finish, run a one-time seed from your local machine (or Render Shell) pointing `DATABASE_URL` to Neon:
+```bash
+cd apps/backend
+npm run prisma:seed
+```
+*(To use a custom password for seeded demo users, set `SEED_DEMO_PASSWORD` before running `npm run prisma:seed`.)*
+
+---
+
+## 3. Step 3 — Vercel (Frontend SPA)
+Import the same GitHub repository into https://vercel.com:
+
+- **Framework Preset:** `Vite`
+- **Root Directory:** `apps/frontend`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **SPA Routing:** Configured via `apps/frontend/vercel.json` (`/(.*) -> /index.html`), so direct page refreshes on `/listings`, `/donor`, `/ngo`, etc. work without 404 errors.
+
+### Required Vercel Environment Variables
+
+| Variable | Value |
+| :--- | :--- |
+| `VITE_API_BASE_URL` | `https://your-render-backend.onrender.com/api/v1` |
+
+> **Important Cross-Origin Cookie Note:** Because Vercel (`*.vercel.app`) and Render (`*.onrender.com`) are different domains, `NODE_ENV=production` automatically configures Express with `app.set('trust proxy', 1)` and auth cookies with `httpOnly: true`, `secure: true`, and `sameSite: 'none'`. Make sure `CLIENT_URL` on Render matches your exact Vercel HTTPS URL (without path).
+
+---
+
+## 4. Step 4 — Optional Supabase Storage (Persistent Media)
+Render Free Tier has an ephemeral disk, so uploaded files under `local` storage reset on redeploy. For persistent uploads:
+1. Create a free Supabase project -> Storage -> create a public bucket named `food-images`.
+2. Set `STORAGE_PROVIDER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET=food-images` on Render.
+
+---
+
+## 5. Docker Production Builds (Self-Hosted Alternative)
+```bash
+docker build -f apps/backend/Dockerfile -t mealrescue-backend .
+docker build -f apps/frontend/Dockerfile -t mealrescue-frontend .
+```

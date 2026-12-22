@@ -37,7 +37,14 @@ app.use(
 
 app.use(
   cors({
-    origin: env.CLIENT_URL,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const normalized = origin.trim().replace(/\/+$/, '');
+      if (env.ALLOWED_ORIGINS.has(normalized)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', SECURITY.CSRF_HEADER_NAME],
   })

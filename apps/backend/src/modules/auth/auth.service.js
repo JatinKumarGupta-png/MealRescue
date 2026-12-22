@@ -6,13 +6,14 @@ import prisma from '../../shared/prisma.js';
 import { recordAuditLog } from '../../shared/audit.service.js';
 import ApiError from '../../utils/ApiError.js';
 
-export function buildCookieOptions(maxAge) {
+export function buildCookieOptions(maxAge, nodeEnv = env.NODE_ENV) {
+  const isProd = nodeEnv === 'production';
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     path: '/',
-    maxAge,
+    ...(maxAge !== undefined ? { maxAge } : {}),
   };
 }
 
@@ -33,12 +34,7 @@ export function setAuthCookies(res, tokens) {
 }
 
 export function clearAuthCookies(res) {
-  const base = {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
-    path: '/',
-  };
+  const base = buildCookieOptions();
   res.clearCookie(COOKIE_NAMES.ACCESS_TOKEN, base);
   res.clearCookie(COOKIE_NAMES.REFRESH_TOKEN, base);
 }
